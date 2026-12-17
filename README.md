@@ -47,6 +47,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Remove-Sunbird.ps1 -Apply
 
 `/uninstall` checks `uname -s` (`Linux` uses `/sunbird-uninstall.sh`, `Darwin` uses `/sunbird-uninstall-macos.sh`), downloads the matching script over HTTPS to a temporary file with `mktemp`, runs it with the original arguments, and deletes the temporary file. The audit is the default; nothing changes without `--apply` or `-Apply`.
 
+Hosting details: the Worker is named `sunbird-uninstall` and is routed on `krexizm.cc/uninstall*`, `krexizm.cc/sunbird-uninstall*`, and `krexizm.cc/Remove-Sunbird.ps1`. After editing any script, run `node worker/build.mjs`, upload `worker/index.js` as the `sunbird-uninstall` Worker, and purge the cached endpoint URLs so stale copies are not served.
+
 ---
 
 ## Read this first: why Phoenix is "locked out"
@@ -252,5 +254,7 @@ Machine-specific read-only audit results from the Windows PC that prompted this 
 - `Remove-Sunbird.ps1`: PowerShell parser check passes (0 syntax errors); not executed against the live profile, by request (read-only constraint) and because it would modify HKCU if `-Apply` were passed.
 - `sunbird-uninstall.sh`: `dash -n` and `bash -n` pass. Executed under `dash` against isolated temporary `HOME` / `XDG_*` fixtures in `%TEMP%`: audit made no changes, `--apply --keep-runtime` removed Sunbird files and kept runtime, plain `--apply` removed runtime and kept Phoenix/store, a foreign `~/.local/bin/sunbird` symlink and a direct-Phoenix desktop entry plus its MIME association were preserved. All assertions passed.
 - `sunbird-uninstall-macos.sh`: `dash -n` and `bash -n` pass. Not executed on macOS; LaunchAgent/`launchctl`/LaunchServices behavior is based on upstream source and was not runtime-tested here.
+- `uninstall` (hosted at `/uninstall` and `/uninstall.sh`): `dash -n` and `bash -n` pass. End-to-end tested against live `https://krexizm.cc/uninstall` under `dash` with a Linux-mocked `uname` and temporary `HOME` fixture: audit was read-only, `--apply` removed Sunbird and preserved Phoenix/store, temp files were cleaned up, unsupported OS was rejected, and `--help` worked. macOS dispatch was syntax-checked only.
+- Hosted Worker: all seven endpoint URLs returned bytes identical (SHA-256) to the repository files with `Content-Type: text/plain; charset=utf-8`; `/uninstall` answered `HEAD` 200 and `POST` 405; unknown `/uninstall-nope` answered 404. The `krexizm.cc` portfolio page was unchanged except for Cloudflare's rotating challenge token.
 
 Risk to know: the PowerShell script is unexecuted on this machine; inspect its audit output (`.\Remove-Sunbird.ps1`) before running `-Apply`. The macOS script's `/Applications/Sunbird.app` deletion may require `sudo`. If you keep Phoenix without Sunbird, expect its access gate unless your account has access.
