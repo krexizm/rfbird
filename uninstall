@@ -1,0 +1,38 @@
+#!/bin/sh
+# Sunbird removal for Linux and macOS.
+#
+#   curl -fsSL https://krexizm.cc/uninstall | sh
+#   curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply
+#   curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply --keep-runtime
+#
+# The audit is read-only by default; --apply removes Sunbird using the script
+# for this OS. Discord Phoenix, Discord data and login credentials are kept.
+set -eu
+
+base=https://krexizm.cc
+os=$(uname -s 2>/dev/null || echo unknown)
+case $os in
+   Linux) path=/sunbird-uninstall.sh ;;
+   Darwin) path=/sunbird-uninstall-macos.sh ;;
+   *)
+      printf 'Unsupported OS: %s\n' "$os" >&2
+      echo 'Windows: download https://krexizm.cc/uninstall.ps1 and run it in PowerShell.' >&2
+      exit 1
+      ;;
+esac
+
+if ! command -v curl >/dev/null 2>&1; then
+   echo 'curl is required.' >&2
+   exit 1
+fi
+
+tmpdir=${TMPDIR:-/tmp}
+tmpdir=${tmpdir%/}
+tmp=$(mktemp "$tmpdir/sunbird-uninstall.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' 0
+trap 'rm -f "$tmp"; exit 1' 1 2 15
+curl --proto '=https' --tlsv1.2 -fsSL "$base$path" -o "$tmp" || {
+   echo "Failed to download $base$path" >&2
+   exit 1
+}
+sh "$tmp" "$@"

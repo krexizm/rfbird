@@ -9,10 +9,43 @@ Files in this folder:
 | `Remove-Sunbird.ps1` | Windows cleanup and `discord://` handler repair. Read-only audit unless `-Apply` is passed. |
 | `sunbird-uninstall.sh` | Linux cleanup. Read-only audit unless `--apply` is passed. |
 | `sunbird-uninstall-macos.sh` | macOS cleanup. Read-only audit unless `--apply` is passed. |
+| `uninstall` | POSIX entry point served at `/uninstall` and `/uninstall.sh`; selects Linux or macOS and forwards arguments. |
+| `worker/build.mjs` | Generates `worker/index.js` from the scripts above. |
+| `worker/index.js` | Cloudflare Worker `sunbird-uninstall` serving the scripts on `krexizm.cc`. |
 | `README.md` | This guide, usage and verification steps. |
 | `LOCAL-PC-AUDIT.md` | Machine-specific read-only findings and expected removal footprint from the Windows PC this guide was written for. |
 
 None of the scripts remove Discord Phoenix, Discord accounts, cache, store data or login credentials. They remove Sunbird and Sunbird-only runtime data.
+
+## Hosted curl entry points
+
+Hosted on `https://krexizm.cc` by the `sunbird-uninstall` Cloudflare Worker:
+
+| URL | Content |
+|---|---|
+| `https://krexizm.cc/uninstall` | OS-detecting POSIX entry for `curl ... \| sh` (Linux and macOS) |
+| `https://krexizm.cc/uninstall.sh` | Same POSIX entry |
+| `https://krexizm.cc/sunbird-uninstall.sh` | Linux script directly |
+| `https://krexizm.cc/sunbird-uninstall-macos.sh` | macOS script directly |
+| `https://krexizm.cc/Remove-Sunbird.ps1` | Windows PowerShell script (also `/uninstall-macos.sh` and `/uninstall.ps1` aliases) |
+
+Linux / macOS:
+
+```sh
+curl -fsSL https://krexizm.cc/uninstall | sh
+curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply
+curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply --keep-runtime
+```
+
+Windows:
+
+```powershell
+irm https://krexizm.cc/uninstall.ps1 -OutFile .\Remove-Sunbird.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Remove-Sunbird.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Remove-Sunbird.ps1 -Apply
+```
+
+`/uninstall` checks `uname -s` (`Linux` uses `/sunbird-uninstall.sh`, `Darwin` uses `/sunbird-uninstall-macos.sh`), downloads the matching script over HTTPS to a temporary file with `mktemp`, runs it with the original arguments, and deletes the temporary file. The audit is the default; nothing changes without `--apply` or `-Apply`.
 
 ---
 
@@ -51,13 +84,14 @@ The upstream Discord Phoenix uninstaller (`install-discord.sh --uninstall`) remo
 
 ## Recommended removal
 
-The scripts in this folder are deterministic and work even when Sunbird's own uninstaller can no longer run. Run them from this folder.
+The scripts in this folder are deterministic and work even when Sunbird's own uninstaller can no longer run. Run them from this folder, or use the hosted entry points above.
 
 ### Windows
 
-Audit only first (no changes):
+Download the script once and run the audit first (no changes):
 
 ```powershell
+irm https://krexizm.cc/uninstall.ps1 -OutFile .\Remove-Sunbird.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Remove-Sunbird.ps1
 ```
 
@@ -93,20 +127,22 @@ Optional official-first route: if `%LOCALAPPDATA%\Sunbird\sunbird.exe` still exi
 Audit only:
 
 ```sh
-sh ./sunbird-uninstall.sh
+curl -fsSL https://krexizm.cc/uninstall | sh
 ```
 
 Apply:
 
 ```sh
-sh ./sunbird-uninstall.sh --apply
+curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply
 ```
 
 Keep runtime data:
 
 ```sh
-sh ./sunbird-uninstall.sh --apply --keep-runtime
+curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply --keep-runtime
 ```
+
+Local equivalent from this folder: `sh ./sunbird-uninstall.sh [--apply] [--keep-runtime]`.
 
 What `sunbird-uninstall.sh --apply` does:
 
@@ -125,20 +161,22 @@ What `sunbird-uninstall.sh --apply` does:
 Audit only:
 
 ```sh
-sh ./sunbird-uninstall-macos.sh
+curl -fsSL https://krexizm.cc/uninstall | sh
 ```
 
 Apply:
 
 ```sh
-sh ./sunbird-uninstall-macos.sh --apply
+curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply
 ```
 
 Keep runtime data:
 
 ```sh
-sh ./sunbird-uninstall-macos.sh --apply --keep-runtime
+curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply --keep-runtime
 ```
+
+Local equivalent from this folder: `sh ./sunbird-uninstall-macos.sh [--apply] [--keep-runtime]`.
 
 What `sunbird-uninstall-macos.sh --apply` does:
 
@@ -161,15 +199,10 @@ Do this only after deciding you do not want Phoenix at all. The scripts in this 
 Upstream `install-discord.sh --uninstall` removes the Phoenix app folder/bundle and keeps Discord data/login. On Linux it also invokes Sunbird's uninstaller when the Sunbird launcher points at the removed Phoenix directory; on macOS it prints the Sunbird uninstall command instead.
 
 ```sh
-# Linux
+# Linux and macOS: remove the Phoenix app bundle/folder, keep data/login
 curl -fsSL https://assets.sunbird.tools/plugins/install-discord.sh | sh -s -- --uninstall
-# then clean Sunbird residues (and any Sunbird left behind):
-sh ./sunbird-uninstall.sh --apply
-
-# macOS
-curl -fsSL https://assets.sunbird.tools/plugins/install-discord.sh | sh -s -- --uninstall
-# then clean Sunbird residues:
-sh ./sunbird-uninstall-macos.sh --apply
+# then clean Sunbird residues (works on either OS):
+curl -fsSL https://krexizm.cc/uninstall | sh -s -- --apply
 ```
 
 For a full data wipe as well, remove the Phoenix data directories manually after that. Linux keep-data directory is `${XDG_DATA_HOME:-~/.local/share}/discord-phoenix`; macOS is `~/Library/Application Support/libdiscord`. This logs you out and removes local settings.
